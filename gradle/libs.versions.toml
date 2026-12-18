@@ -6,7 +6,7 @@ android-targetSdk = "36"
 androidx-activityCompose = "1.13.0"
 androidx-test = "1.7.0"
 compose-plugin = "1.13.0"
-kotlin = "2.4.21"
+kotlin = "2.5.0"
 coroutines = "1.11.0"
 
 [libraries]
