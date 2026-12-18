@@ -70,8 +70,17 @@ internal actual fun ToasterPopup(
 
                     it.offsetLocation(offsetX.toFloat(), offsetY.toFloat())
 
-                    // Send touch events to the back content
-                    backView.dispatchTouchEvent(it)
+                    // Send touch events to the back content.
+                    //
+                    // Do not forward cancellation events, because compose does
+                    // not seem to expect them and a corresponding race
+                    // condition lead to an unhandled exception here.
+
+                    if (it.action != MotionEvent.ACTION_CANCEL) {
+                        backView.dispatchTouchEvent(it)
+                    } else {
+                        false
+                    }
                 }
                 .offset { offset },
             contentAlignment = alignment,
