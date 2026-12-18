@@ -48,6 +48,9 @@ kotlin {
         namespace = "com.dokar.sonner.core"
         compileSdk = libs.versions.android.compileSdk.get().toInt()
         minSdk = libs.versions.android.minSdk.get().toInt()
+        withDeviceTest {
+            instrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        }
         
         compilerOptions {
             jvmTarget.set(JvmTarget.JVM_11)
@@ -71,6 +74,12 @@ kotlin {
         androidMain.dependencies {
             implementation(libs.compose.ui.tooling.preview)
         }
+        getByName("androidDeviceTest").dependencies {
+            implementation(libs.androidx.activity.compose)
+            implementation(libs.androidx.test.core)
+            implementation(libs.androidx.test.runner)
+            implementation(libs.kotlin.test)
+        }
         commonMain.dependencies {
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)
@@ -93,6 +102,11 @@ kotlin {
 }
 
 tasks.named("iosSimulatorArm64Test") {
+    enabled = false
+}
+
+// Compose leaves the device test assets output unset. These tests use no Compose resources.
+tasks.matching { it.name == "copyAndroidDeviceTestComposeResourcesToAndroidAssets" }.configureEach {
     enabled = false
 }
 

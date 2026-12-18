@@ -2,6 +2,7 @@ package com.dokar.sonner
 
 import android.annotation.SuppressLint
 import android.view.MotionEvent
+import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
@@ -46,6 +47,7 @@ internal actual fun ToasterPopup(
         properties = PopupProperties(excludeFromSystemGesture = false),
     ) {
         val innerView = LocalView.current
+        val cancellation = remember(backView) { PendingCancellation(backView) }
 
         var contentBounds by remember { mutableStateOf(Rect.Zero) }
 
@@ -55,10 +57,11 @@ internal actual fun ToasterPopup(
                 // Reason: windowManager.updateViewLayout() will animate the view position
                 .fillMaxSize()
                 .pointerInteropFilter {
-                    val isTouchOnContent = contentBounds.contains(Offset(it.x, it.y))
-                    if (isTouchOnContent && it.action == MotionEvent.ACTION_DOWN) {
-                        // We are going to handle these touch events
-                        return@pointerInteropFilter false
+                    if (it.actionMasked == MotionEvent.ACTION_DOWN) {
+                        cancellation.flush()
+                        if (contentBounds.contains(Offset(it.x, it.y))) {
+                            return@pointerInteropFilter false
+                        }
                     }
 
                     val outerLocation = intArrayOf(0, 0)
@@ -70,16 +73,10 @@ internal actual fun ToasterPopup(
 
                     it.offsetLocation(offsetX.toFloat(), offsetY.toFloat())
 
-                    // Send touch events to the back content.
-                    //
-                    // Do not forward cancellation events, because compose does
-                    // not seem to expect them and a corresponding race
-                    // condition lead to an unhandled exception here.
-
-                    if (it.action != MotionEvent.ACTION_CANCEL) {
-                        backView.dispatchTouchEvent(it)
+                    if (it.actionMasked == MotionEvent.ACTION_CANCEL) {
+                        cancellation.schedule(it)
                     } else {
-                        false
+                        backView.dispatchTouchEvent(it)
                     }
                 }
                 .offset { offset },
@@ -90,6 +87,40 @@ internal actual fun ToasterPopup(
             }) {
                 content()
             }
+        }
+    }
+}
+
+// Removing the popup can cancel a press while Compose is applying changes. Dispatching
+// synchronously then can re-enter measurement with a pending composition (#83).
+private class PendingCancellation(private val view: View) : Runnable {
+    private var pending: MotionEvent? = null
+
+    fun schedule(event: MotionEvent): Boolean {
+        val handler = view.handler ?: return false
+        if (pending != null) return true
+        pending = MotionEvent.obtain(event)
+        // Run after this dispatch, before queued input or a long-press timeout.
+        if (handler.postAtFrontOfQueue(this)) return true
+        pending?.recycle()
+        pending = null
+        return false
+    }
+
+    // A second down can arrive in the same input batch before the handler runs.
+    fun flush() {
+        if (pending == null) return
+        view.removeCallbacks(this)
+        run()
+    }
+
+    override fun run() {
+        val event = pending ?: return
+        pending = null
+        try {
+            if (view.isAttachedToWindow) view.dispatchTouchEvent(event)
+        } finally {
+            event.recycle()
         }
     }
 }
